@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dataroute-dev/dataroute-mcp",
+  "title": "DataRoute",
+  "description": "Unified public data MCP gateway: 20 live routes across Social, Sites, Web Capture, and Search.",
+  "version": "0.1.0",
+  "websiteUrl": "https://dataroute.dev/mcp-docs",
+  "repository": {
+    "url": "https://github.com/dataroute-dev/dataroute-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://dataroute.dev/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer API key from https://dataroute.dev/keys (initialize and tools/list are open; tools/call requires a key).",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "name": "dataroute-mcp",
+  "version": "0.1.0",
+  "description": "Streamable HTTP MCP stdio proxy, configuration templates, and agent skills for DataRoute: 20 live public data routes across Social, Sites, Web Capture, and Search.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "dataroute",
+    "public-data",
+    "api-gateway",
+    "web-scraping",
+    "serp-api",
+    "agent-skills",
+    "claude"
+  ],
+  "homepage": "https://dataroute.dev/mcp-docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dataroute-dev/dataroute-mcp.git"
+  },
+  "bugs": "https://github.com/dataroute-dev/dataroute-mcp/issues",
+  "license": "MIT",
+  "mcpName": "io.github.dataroute-dev/dataroute-mcp",
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "Kai Jiang <support@dataroute.dev> (https://dataroute.dev/)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "dataroute-mcp": "dist/bin/dataroute-mcp.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test scripts/test-proxy.mjs",
+    "check": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.2"
+  }
+}
