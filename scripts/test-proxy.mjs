@@ -46,35 +46,58 @@ test('resolveMcpEndpoint supports profile, pillars, and routes', () => {
   )
 })
 
-test('forwardJsonRpc forwards JSON-RPC and auth header to endpoint', async () => {
-  let receivedAuth = ''
-  let receivedBody = ''
+test('forwardJsonRpc omits auth on open methods, sends auth on tools/call, and wraps non-JSON-RPC errors', async () => {
+  const seen = []
   const server = http.createServer((req, res) => {
-    receivedAuth = req.headers.authorization ?? ''
     const chunks = []
     req.on('data', (c) => chunks.push(c))
     req.on('end', () => {
-      receivedBody = Buffer.concat(chunks).toString('utf8')
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      seen.push({ auth: req.headers.authorization ?? '', method: body.method })
+      if (body.method === 'tools/call') {
+        res.writeHead(401, { 'Content-Type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: { code: 'invalid_api_key', message: 'Invalid API key' },
+          }),
+        )
+        return
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: [] } }))
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools: [] } }))
     })
   })
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
+  const endpoint = `http://127.0.0.1:${port}/mcp`
 
   try {
-    const out = await forwardJsonRpc(
+    const listOut = await forwardJsonRpc(
       { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
-      { endpoint: `http://127.0.0.1:${port}/mcp`, apiKey: 'dr_test_token' },
+      { endpoint, apiKey: 'dr_placeholder_token' },
     )
-    assert.equal(receivedAuth, 'Bearer dr_test_token')
-    assert.match(receivedBody, /"tools\/list"/)
-    assert.deepEqual(JSON.parse(out), {
+    assert.deepEqual(JSON.parse(listOut), {
       jsonrpc: '2.0',
       id: 1,
       result: { tools: [] },
     })
+
+    const callOut = await forwardJsonRpc(
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'account_balance' } },
+      { endpoint, apiKey: 'dr_placeholder_token' },
+    )
+    assert.deepEqual(JSON.parse(callOut), {
+      jsonrpc: '2.0',
+      id: 2,
+      error: { code: -32001, message: 'Invalid API key' },
+    })
+
+    assert.deepEqual(seen, [
+      { auth: '', method: 'tools/list' },
+      { auth: 'Bearer dr_placeholder_token', method: 'tools/call' },
+    ])
   } finally {
     server.close()
   }

@@ -1,5 +1,7 @@
 # DataRoute MCP (`dataroute-mcp`)
 
+[![DataRoute MCP MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/dataroute-dev/dataroute-mcp/badges/card.svg)](https://glama.ai/mcp/servers/dataroute-dev/dataroute-mcp)
+
 Hosted Streamable HTTP MCP proxy, stdio CLI bridge, and agent skills for **[DataRoute](https://dataroute.dev)** — one API key and one non-expiring USD balance across **20 live public data routes** (Social, Sites, Web Capture, and Search).
 
 - **Hosted MCP Endpoint:** `https://dataroute.dev/mcp` (Streamable HTTP JSON-RPC 2.0)

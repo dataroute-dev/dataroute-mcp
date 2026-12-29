@@ -58,6 +58,83 @@ export function resolveMcpEndpoint(options: ProxyOptions = {}): string {
   return url.toString()
 }
 
+const OPEN_MCP_METHODS = new Set([
+  'initialize',
+  'ping',
+  'tools/list',
+  'resources/list',
+  'prompts/list',
+])
+
+function isOpenMcpMethod(item: unknown): boolean {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false
+  const method = (item as Record<string, unknown>).method
+  return (
+    typeof method === 'string' &&
+    (OPEN_MCP_METHODS.has(method) || method.startsWith('notifications/'))
+  )
+}
+
+function isOpenMcpPayload(payload: unknown): boolean {
+  if (Array.isArray(payload)) {
+    return payload.length > 0 && payload.every(isOpenMcpMethod)
+  }
+  return isOpenMcpMethod(payload)
+}
+
+function extractRequestId(payload: unknown): string | number | null | undefined {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return undefined
+  }
+  const id = (payload as Record<string, unknown>).id
+  if (id === null || typeof id === 'string' || typeof id === 'number') {
+    return id
+  }
+  return undefined
+}
+
+function isJsonRpcMessage(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.length > 0 && value.every(isJsonRpcMessage)
+  }
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    (value as Record<string, unknown>).jsonrpc === '2.0'
+  )
+}
+
+function wrapNonJsonRpcError(
+  payload: unknown,
+  status: number,
+  raw: string,
+): string | null {
+  let message = `Upstream HTTP ${status}`
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const errObj = parsed?.error
+    if (errObj && typeof errObj === 'object') {
+      const m = (errObj as Record<string, unknown>).message
+      if (typeof m === 'string' && m.trim()) message = m.trim()
+    } else if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+      message = parsed.message.trim()
+    }
+  } catch {
+    if (raw.trim()) message = raw.trim().slice(0, 200)
+  }
+  process.stderr.write(`[dataroute-mcp] non-JSON-RPC upstream response (${status}): ${message}\n`)
+  const id = extractRequestId(payload)
+  if (id === undefined) return null
+  return JSON.stringify({
+    jsonrpc: '2.0',
+    id,
+    error: {
+      code: status === 401 || status === 403 ? -32001 : -32603,
+      message,
+    },
+  })
+}
+
 export async function forwardJsonRpc(
   payload: unknown,
   options: ProxyOptions = {},
@@ -68,7 +145,7 @@ export async function forwardJsonRpc(
     'Content-Type': 'application/json',
     Accept: 'application/json, text/event-stream',
   }
-  if (apiKey) {
+  if (apiKey && !isOpenMcpPayload(payload)) {
     headers.Authorization = `Bearer ${apiKey}`
   }
 
@@ -90,17 +167,35 @@ export async function forwardJsonRpc(
 
     const contentType = resp.headers.get('content-type') ?? ''
     const raw = await resp.text()
-    if (!raw.trim()) return null
-
-    if (contentType.includes('text/event-stream')) {
-      const dataLines = raw
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trim())
-        .filter(Boolean)
-      return dataLines.length > 0 ? dataLines[dataLines.length - 1]! : null
+    if (!raw.trim()) {
+      return resp.ok ? null : wrapNonJsonRpcError(payload, resp.status, '')
     }
-    return raw.trim()
+
+    const bodyText = contentType.includes('text/event-stream')
+      ? (() => {
+          const dataLines = raw
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5).trim())
+            .filter(Boolean)
+          return dataLines.length > 0 ? dataLines[dataLines.length - 1]! : ''
+        })()
+      : raw.trim()
+
+    if (!bodyText) {
+      return resp.ok ? null : wrapNonJsonRpcError(payload, resp.status, raw)
+    }
+
+    try {
+      const parsed = JSON.parse(bodyText) as unknown
+      if (isJsonRpcMessage(parsed)) {
+        return bodyText
+      }
+    } catch {
+      // fall through to JSON-RPC error wrapper
+    }
+
+    return wrapNonJsonRpcError(payload, resp.status, bodyText)
   } finally {
     clearTimeout(timer)
   }
